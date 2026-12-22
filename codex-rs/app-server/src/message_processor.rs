@@ -1274,6 +1274,11 @@ impl MessageProcessor {
                 .detect(params)
                 .await
                 .map(|response| Some(response.into())),
+            ClientRequest::ThreadImport { params, .. } => self
+                .external_agent_config_processor
+                .import_conversation(params)
+                .await
+                .map(|response| Some(response.into())),
             ClientRequest::ExternalAgentConfigImport { params, .. } => self
                 .external_agent_config_processor
                 .import(request_id.clone(), params)

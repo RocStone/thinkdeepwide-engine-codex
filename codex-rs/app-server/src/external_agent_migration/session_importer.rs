@@ -78,6 +78,15 @@ pub(super) struct ExternalAgentSessionImporter {
 }
 
 impl ExternalAgentSessionImporter {
+    pub(super) async fn persist_conversation(
+        &self,
+        session: ImportedExternalAgentSession,
+    ) -> Result<ThreadId, codex_app_server_protocol::JSONRPCErrorError> {
+        self.persist_session(session)
+            .await
+            .map_err(|error| crate::error_code::internal_error(error.message))
+    }
+
     pub(super) fn new(
         codex_home: PathBuf,
         connector_metadata_roots: Vec<PathBuf>,

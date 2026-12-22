@@ -85,6 +85,17 @@ pub(crate) struct ExternalAgentConfigRequestProcessorArgs {
 }
 
 impl ExternalAgentConfigRequestProcessor {
+    pub(crate) async fn import_conversation(
+        &self,
+        params: codex_app_server_protocol::ThreadImportParams,
+    ) -> Result<codex_app_server_protocol::ThreadImportResponse, JSONRPCErrorError> {
+        let session = super::text_conversation::imported_conversation(params)?;
+        let thread_id = self.session_importer.persist_conversation(session).await?;
+        Ok(codex_app_server_protocol::ThreadImportResponse {
+            thread_id: thread_id.to_string(),
+        })
+    }
+
     pub(crate) fn new(args: ExternalAgentConfigRequestProcessorArgs) -> Self {
         let ExternalAgentConfigRequestProcessorArgs {
             outgoing,

@@ -578,6 +578,12 @@ client_request_definitions! {
         serialization: None,
         response: v2::ThreadStartResponse,
     },
+    #[experimental("thread/import")]
+    ThreadImport => "thread/import" {
+        params: v2::ThreadImportParams,
+        serialization: None,
+        response: v2::ThreadImportResponse,
+    },
     ThreadResume => "thread/resume" {
         params: v2::ThreadResumeParams,
         inspect_params: true,

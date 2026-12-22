@@ -1011,3 +1011,14 @@ Tracestate requirements merge individual fields within each member. For example,
 requiring `otel.tracestate.vendor.tenant` preserves an ordinary `vendor.region`.
 Only required fields and edits to their ancestors are protected; sibling fields
 retain their origins and remain writable.
+
+## Import completed text conversations
+
+`thread/import` is an experimental method that persists a completed text
+conversation as a native thread without starting a model turn. Pass an existing
+absolute `cwd`, a nonempty `title`, and `turns: [{ prompt, response }]`.
+Prompts and responses must be nonempty, with at most 10000 turns and 8 MiB of
+text. The response contains `threadId`. The destination config supplies its
+own runtime defaults; source tools, reasoning, usage, identities, and cache
+lineage are not imported. The thread can then be read, listed, and resumed
+through the normal native thread methods.

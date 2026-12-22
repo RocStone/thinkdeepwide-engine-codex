@@ -56,6 +56,32 @@ pub enum ThreadStartSource {
 }
 
 // === Threads, Turns, and Items ===
+
+/// A completed, text-only conversation turn imported without model execution.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, JsonSchema, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(rename_all = "camelCase", export_to = "v2/")]
+pub struct ThreadImportTurn {
+    pub prompt: String,
+    pub response: String,
+}
+
+/// Create a discoverable native thread from completed conversation text.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, JsonSchema, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(rename_all = "camelCase", export_to = "v2/")]
+pub struct ThreadImportParams {
+    pub cwd: PathBuf,
+    pub title: String,
+    pub turns: Vec<ThreadImportTurn>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, JsonSchema, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(rename_all = "camelCase", export_to = "v2/")]
+pub struct ThreadImportResponse {
+    pub thread_id: String,
+}
 // Thread APIs
 #[derive(
     Serialize, Deserialize, Debug, Clone, PartialEq, Default, JsonSchema, TS, ExperimentalApi,

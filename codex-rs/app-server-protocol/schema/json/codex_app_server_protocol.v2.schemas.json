@@ -21532,6 +21532,23 @@
     "ThreadId": {
       "type": "string"
     },
+    "ThreadImportTurn": {
+      "additionalProperties": false,
+      "description": "A completed, text-only conversation turn imported without model execution.",
+      "properties": {
+        "prompt": {
+          "type": "string"
+        },
+        "response": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "prompt",
+        "response"
+      ],
+      "type": "object"
+    },
     "ThreadInjectItemsParams": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {

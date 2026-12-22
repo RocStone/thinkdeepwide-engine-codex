@@ -5032,6 +5032,23 @@
       ],
       "type": "string"
     },
+    "ThreadImportTurn": {
+      "additionalProperties": false,
+      "description": "A completed, text-only conversation turn imported without model execution.",
+      "properties": {
+        "prompt": {
+          "type": "string"
+        },
+        "response": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "prompt",
+        "response"
+      ],
+      "type": "object"
+    },
     "ThreadInjectItemsParams": {
       "properties": {
         "items": {
