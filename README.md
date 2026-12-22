@@ -1,3 +1,16 @@
+> **Open-source fork notice (`thinkdeepwide-engine-codex`)**
+>
+> This repository is an open-source modified fork of [`openai/codex`](https://github.com/openai/codex) (`rust-v0.171.0`, base commit `ccf9be8cc458bd6b8336fe84d68d8893f2691a5e`), maintained for [`ThinkDeepWide`](https://github.com/RocStone/ThinkDeepWide).
+>
+> Summary of modifications relative to upstream:
+> - Isolated session state, shell snapshots, and memory roots under `CODEX_SESSION_STATE_HOME`, with SQLite recovery exclusion and cache-gate telemetry.
+> - Added optional inherited fork session ID support (`CODEX_CHAT_TREE_INHERIT_FORK_SESSION_ID`) and aligned Responses Lite prefix IDs with inherited fork session IDs.
+> - Added `thread/import` for importing completed text conversations as native threads.
+> - Added `mcpServer/oauth/cancel` to cancel pending MCP OAuth logins by `loginId`, with regenerated JSON/TypeScript/Python protocol snapshots.
+> - Removed upstream `.github/workflows/` to prevent unintended CLA or release workflow triggers on forks.
+>
+> All upstream Apache-2.0 licensing and notices (`LICENSE`, `NOTICE`, and `docs/license.md`) are preserved unmodified. `codex-rs/Cargo.toml` and `codex-rs/Cargo.lock` match the upstream base commit verbatim.
+
 <p align="center"><strong>Codex CLI</strong> is a coding agent from OpenAI that runs locally on your computer.
 <p align="center">
   <img src="https://github.com/openai/codex/blob/main/.github/codex-cli-splash.png" alt="Codex CLI splash" width="80%" />
