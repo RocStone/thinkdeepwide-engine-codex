@@ -208,6 +208,7 @@ fn session_telemetry_for_request(
 struct ModelClientState {
     thread_id: ThreadId,
     item_id_generator: ItemIdGenerator,
+    inherit_fork_session_id: bool,
     provider: SharedModelProvider,
     workspace_routing: WorkspaceRoutingContext,
     auth_env_telemetry: AuthEnvTelemetry,
@@ -634,6 +635,10 @@ impl ModelClient {
             state: Arc::new(ModelClientState {
                 thread_id,
                 item_id_generator,
+                inherit_fork_session_id: std::env::var_os(
+                    "CODEX_CHAT_TREE_INHERIT_FORK_SESSION_ID",
+                )
+                .is_some(),
                 provider: model_provider,
                 workspace_routing,
                 auth_env_telemetry,
@@ -1215,12 +1220,14 @@ impl ModelClient {
             });
         }
         let is_openai = self.state.provider.info().is_openai();
-        // These prompt-only items are rebuilt on every request. Hash their visible payloads
-        // within the thread so retries and resumed sessions preserve their identity.
-        let prefix_namespace = Uuid::new_v5(
-            &Uuid::NAMESPACE_OID,
-            self.state.thread_id.to_string().as_bytes(),
-        );
+        // These prompt-only items are rebuilt on every request. Product-managed
+        // forks retain their source session identity for stable prefix IDs.
+        let prefix_identity = if self.state.inherit_fork_session_id {
+            responses_metadata.session_id.clone()
+        } else {
+            self.state.thread_id.to_string()
+        };
+        let prefix_namespace = Uuid::new_v5(&Uuid::NAMESPACE_OID, prefix_identity.as_bytes());
         let mut prefix = Vec::new();
         let tools = if model_info.use_responses_lite {
             if !prompt.tools.is_empty() {

@@ -1221,6 +1221,109 @@ fn prefix_ids_track_thread_and_payload(responses_lite: bool) -> anyhow::Result<(
     Ok(())
 }
 
+#[test]
+fn responses_lite_prefix_ids_follow_inherited_session_when_enabled() -> anyhow::Result<()> {
+    let mut model = test_model_info();
+    model.use_responses_lite = true;
+    let prompt = Prompt {
+        tools: vec![codex_tools::ToolSpec::Freeform(codex_tools::FreeformTool {
+            name: "exec".to_string(),
+            description: "Original JavaScript tool.".to_string(),
+            defer_loading: None,
+            format: codex_tools::FreeformToolFormat {
+                r#type: "grammar".to_string(),
+                syntax: "lark".to_string(),
+                definition: "start: /.+/".to_string(),
+            },
+        })]
+        .into(),
+        base_instructions: BaseInstructions {
+            text: "base instructions".to_string(),
+            provenance: None,
+        },
+        ..Default::default()
+    };
+    let mut client_a = test_model_client_with_thread_id(ThreadId::new(), SessionSource::Cli);
+    let mut client_b = test_model_client_with_thread_id(ThreadId::new(), SessionSource::Cli);
+    let mut client_c = test_model_client_with_thread_id(ThreadId::new(), SessionSource::Cli);
+    Arc::get_mut(&mut client_a.state)
+        .expect("client A state should be uniquely owned")
+        .inherit_fork_session_id = true;
+    Arc::get_mut(&mut client_b.state)
+        .expect("client B state should be uniquely owned")
+        .inherit_fork_session_id = true;
+    Arc::get_mut(&mut client_c.state)
+        .expect("client C state should be uniquely owned")
+        .inherit_fork_session_id = true;
+
+    let build = |client: &ModelClient, prompt: &Prompt, session_id: &str| {
+        let thread_id = client.state.thread_id.to_string();
+        client.build_responses_request(
+            prompt,
+            &model,
+            /*effort*/ None,
+            codex_protocol::config_types::ReasoningSummary::None,
+            /*service_tier*/ None,
+            &test_responses_metadata(
+                TEST_INSTALLATION_ID,
+                session_id,
+                &thread_id,
+                /*turn_id*/ None,
+                "shared-window".to_string(),
+                &client.state.session_source,
+                /*parent_thread_id*/ None,
+                TestCodexResponsesRequestKind::Turn,
+            ),
+            /*include_internal*/ false,
+        )
+    };
+
+    let shared_session_a = build(&client_a, &prompt, "shared-session")?;
+    let shared_session_b = build(&client_b, &prompt, "shared-session")?;
+    assert_ne!(client_a.state.thread_id, client_b.state.thread_id);
+    assert_eq!(shared_session_a.input[..2], shared_session_b.input[..2]);
+
+    let different_session = build(&client_c, &prompt, "different-session")?;
+    assert_ne!(shared_session_a.input[..2], different_session.input[..2]);
+
+    let mut changed_instructions_prompt = prompt.clone();
+    changed_instructions_prompt
+        .base_instructions
+        .text
+        .push_str(" with an update");
+    let changed_instructions = build(&client_a, &changed_instructions_prompt, "shared-session")?;
+    assert_eq!(shared_session_a.input[0], changed_instructions.input[0]);
+    assert_ne!(shared_session_a.input[1], changed_instructions.input[1]);
+
+    let mut changed_tools_prompt = prompt.clone();
+    changed_tools_prompt.tools = vec![codex_tools::ToolSpec::Freeform(codex_tools::FreeformTool {
+        name: "exec".to_string(),
+        description: "Execute JavaScript.".to_string(),
+        defer_loading: None,
+        format: codex_tools::FreeformToolFormat {
+            r#type: "grammar".to_string(),
+            syntax: "lark".to_string(),
+            definition: "start: /.+/".to_string(),
+        },
+    })]
+    .into();
+    let changed_tools = build(&client_a, &changed_tools_prompt, "shared-session")?;
+    assert_ne!(shared_session_a.input[0], changed_tools.input[0]);
+    assert_eq!(shared_session_a.input[1], changed_tools.input[1]);
+
+    Arc::get_mut(&mut client_a.state)
+        .expect("client A state should be uniquely owned")
+        .inherit_fork_session_id = false;
+    Arc::get_mut(&mut client_b.state)
+        .expect("client B state should be uniquely owned")
+        .inherit_fork_session_id = false;
+    let default_a = build(&client_a, &prompt, "shared-session")?;
+    let default_b = build(&client_b, &prompt, "shared-session")?;
+    assert_ne!(default_a.input[..2], default_b.input[..2]);
+
+    Ok(())
+}
+
 fn test_session_telemetry() -> SessionTelemetry {
     SessionTelemetry::new(
         ThreadId::new(),
