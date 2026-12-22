@@ -2,6 +2,9 @@ use super::account_processor::EnterpriseLoginCompletion;
 use super::account_processor::EnterpriseLoginTarget;
 use super::thread_input::ensure_direct_input_allowed;
 use super::*;
+use codex_app_server_protocol::McpServerOauthCancelParams;
+use codex_app_server_protocol::McpServerOauthCancelResponse;
+use codex_app_server_protocol::McpServerOauthCancelStatus;
 use codex_config::types::McpServerAuth;
 use codex_core::McpRefreshReason;
 use codex_extension_api::McpServerContributionContext;
@@ -14,6 +17,7 @@ use codex_otel::auth_storage::AuthStorageOriginator;
 use codex_rmcp_client::EnterpriseOAuthLoginRequest;
 use codex_rmcp_client::McpRequestTrace;
 use std::future::Future;
+use tokio::sync::watch;
 
 use crate::thread_state::ThreadStateManager;
 
@@ -27,6 +31,13 @@ pub(crate) struct McpRequestProcessor {
     config_manager: ConfigManager,
     account_processor: Arc<AccountRequestProcessor>,
     pub(super) thread_state_manager: ThreadStateManager,
+    pending_oauth_logins: Arc<Mutex<HashMap<String, PendingMcpOauthLogin>>>,
+}
+
+#[derive(Clone)]
+struct PendingMcpOauthLogin {
+    abort_handle: tokio::task::AbortHandle,
+    completion: watch::Receiver<Option<McpServerOauthCancelStatus>>,
 }
 
 impl McpRequestProcessor {
@@ -45,6 +56,7 @@ impl McpRequestProcessor {
             config_manager,
             account_processor,
             thread_state_manager,
+            pending_oauth_logins: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
@@ -55,6 +67,36 @@ impl McpRequestProcessor {
         self.mcp_server_oauth_login_response(params)
             .await
             .map(|response| Some(response.into()))
+    }
+
+    pub(crate) async fn mcp_server_oauth_cancel(
+        &self,
+        params: McpServerOauthCancelParams,
+    ) -> Result<Option<ClientResponsePayload>, JSONRPCErrorError> {
+        let pending = self
+            .pending_oauth_logins
+            .lock()
+            .await
+            .get(&params.login_id)
+            .cloned();
+        let status = match pending {
+            None => McpServerOauthCancelStatus::NotFound,
+            Some(mut pending) => {
+                pending.abort_handle.abort();
+                loop {
+                    let status = *pending.completion.borrow_and_update();
+                    if let Some(status) = status {
+                        break status;
+                    }
+                    pending
+                        .completion
+                        .changed()
+                        .await
+                        .map_err(|_| internal_error("MCP OAuth completion channel closed"))?;
+                }
+            }
+        };
+        Ok(Some(McpServerOauthCancelResponse { status }.into()))
     }
 
     pub(crate) fn mcp_server_refresh(
@@ -183,10 +225,11 @@ impl McpRequestProcessor {
         };
         let server = server.config();
         let enterprise = matches!(server.auth, McpServerAuth::EmaAuth);
-        let (authorization_url, login_id, completion): (
+        let (authorization_url, login_id, completion, abort_handle): (
             String,
             String,
-            futures::future::BoxFuture<'static, anyhow::Result<()>>,
+            futures::future::BoxFuture<'static, (anyhow::Result<()>, McpServerOauthCancelStatus)>,
+            Option<tokio::task::AbortHandle>,
         ) = if enterprise {
             let thread_id = thread_id.clone().ok_or_else(|| {
                 invalid_request("enterprise MCP login requires a connected thread")
@@ -260,7 +303,7 @@ impl McpRequestProcessor {
                 login.authorization_url,
                 login.login_id,
                 Box::pin(async move {
-                    match completion.wait_for(|state| state.is_complete()).await {
+                    let result = match completion.wait_for(|state| state.is_complete()).await {
                         Ok(result) => match *result {
                             EnterpriseLoginCompletion::Succeeded => Ok(()),
                             EnterpriseLoginCompletion::Failed(detail) => Err(detail.into()),
@@ -269,8 +312,10 @@ impl McpRequestProcessor {
                             }
                         },
                         _ => Err(anyhow::anyhow!("Enterprise sign-in failed.")),
-                    }
+                    };
+                    (result, McpServerOauthCancelStatus::Completed)
                 }),
+                None,
             )
         } else {
             let (url, http_headers, env_http_headers) = match &server.transport {
@@ -341,12 +386,34 @@ impl McpRequestProcessor {
             .map_err(|err| {
                 internal_error(format!("failed to login to MCP server '{name}': {err}"))
             })?;
+            let abort_handle = handle.abort_handle();
+            let (authorization_url, completion) = handle.into_parts();
             (
-                handle.authorization_url().to_string(),
+                authorization_url,
                 Uuid::now_v7().to_string(),
-                Box::pin(handle.wait()),
+                Box::pin(async move {
+                    match completion.await {
+                        Ok(result) => (result, McpServerOauthCancelStatus::Completed),
+                        Err(err) => (
+                            Err(anyhow::anyhow!("OAuth login task was cancelled: {err}")),
+                            McpServerOauthCancelStatus::Cancelled,
+                        ),
+                    }
+                }),
+                Some(abort_handle),
             )
         };
+        let (completed_tx, completed_rx) = watch::channel(None);
+        if let Some(abort_handle) = abort_handle {
+            self.pending_oauth_logins.lock().await.insert(
+                login_id.clone(),
+                PendingMcpOauthLogin {
+                    abort_handle,
+                    completion: completed_rx,
+                },
+            );
+        }
+        let pending_logins = Arc::clone(&self.pending_oauth_logins);
         let notification_name = name.clone();
         let notification_thread_id = thread_id;
         let notification_login_id = login_id.clone();
@@ -354,10 +421,12 @@ impl McpRequestProcessor {
         let thread_manager = Arc::clone(&self.thread_manager);
 
         tokio::spawn(async move {
-            let (success, error) = match completion.await {
+            let (result, status) = completion.await;
+            let (success, error) = match result {
                 Ok(()) => (true, None),
                 Err(err) => (false, Some(err.to_string())),
             };
+            let _ = completed_tx.send(Some(status));
             if success && !enterprise {
                 thread_manager
                     .invalidate_mcp_runtimes_for(McpRefreshReason::McpOAuthLoginCompleted)
@@ -366,14 +435,15 @@ impl McpRequestProcessor {
 
             let notification = ServerNotification::McpServerOauthLoginCompleted(
                 McpServerOauthLoginCompletedNotification {
+                    login_id: Some(notification_login_id.clone()),
                     name: notification_name,
                     thread_id: notification_thread_id,
-                    login_id: Some(notification_login_id),
                     success,
                     error,
                 },
             );
             outgoing.send_server_notification(notification).await;
+            pending_logins.lock().await.remove(&notification_login_id);
         });
 
         Ok(McpServerOauthLoginResponse {

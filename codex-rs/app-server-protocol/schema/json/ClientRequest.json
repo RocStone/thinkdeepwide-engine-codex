@@ -2321,6 +2321,17 @@
       ],
       "type": "object"
     },
+    "McpServerOauthCancelParams": {
+      "properties": {
+        "loginId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "loginId"
+      ],
+      "type": "object"
+    },
     "McpServerOauthClientRegistration": {
       "enum": [
         "auto",
@@ -8583,6 +8594,30 @@
         "params"
       ],
       "title": "McpServer/oauth/loginRequest",
+      "type": "object"
+    },
+    {
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/RequestId"
+        },
+        "method": {
+          "enum": [
+            "mcpServer/oauth/cancel"
+          ],
+          "title": "McpServer/oauth/cancelRequestMethod",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/definitions/McpServerOauthCancelParams"
+        }
+      },
+      "required": [
+        "id",
+        "method",
+        "params"
+      ],
+      "title": "McpServer/oauth/cancelRequest",
       "type": "object"
     },
     {

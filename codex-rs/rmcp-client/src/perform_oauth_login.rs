@@ -276,9 +276,13 @@ pub async fn perform_oauth_login_return_url(
     .await?;
 
     let authorization_url = flow.authorization_url();
-    let completion = flow.spawn();
+    let (completion, abort_handle) = flow.spawn();
 
-    Ok(OauthLoginHandle::new(authorization_url, completion))
+    Ok(OauthLoginHandle::new(
+        authorization_url,
+        completion,
+        abort_handle,
+    ))
 }
 
 fn spawn_callback_server(
@@ -417,14 +421,24 @@ fn parse_oauth_callback(path: &str, expected_callback_path: &str) -> CallbackOut
 pub struct OauthLoginHandle {
     authorization_url: String,
     completion: oneshot::Receiver<Result<()>>,
+    abort_handle: tokio::task::AbortHandle,
 }
 
 impl OauthLoginHandle {
-    fn new(authorization_url: String, completion: oneshot::Receiver<Result<()>>) -> Self {
+    fn new(
+        authorization_url: String,
+        completion: oneshot::Receiver<Result<()>>,
+        abort_handle: tokio::task::AbortHandle,
+    ) -> Self {
         Self {
             authorization_url,
             completion,
+            abort_handle,
         }
+    }
+
+    pub fn abort_handle(&self) -> tokio::task::AbortHandle {
+        self.abort_handle.clone()
     }
 
     pub fn authorization_url(&self) -> &str {
@@ -853,21 +867,21 @@ impl OauthLoginFlow {
         result
     }
 
-    fn spawn(self) -> oneshot::Receiver<Result<()>> {
+    fn spawn(self) -> (oneshot::Receiver<Result<()>>, tokio::task::AbortHandle) {
         let server_name = self.server_name.clone();
         let (tx, rx) = oneshot::channel();
 
-        let task = async move {
+        let task = AuthStorageOriginator::current().scope(async move {
             let result = self.finish(/*emit_browser_url*/ false).await;
             if let Err(err) = &result {
                 eprintln!("Failed to complete OAuth login for '{server_name}': {err:#}");
             }
 
             let _ = tx.send(result);
-        };
-        tokio::spawn(AuthStorageOriginator::current().scope(task));
+        });
+        let task = tokio::spawn(task);
 
-        rx
+        (rx, task.abort_handle())
     }
 }
 

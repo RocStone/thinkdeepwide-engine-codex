@@ -318,6 +318,9 @@ export type { McpServerElicitationRequestResponse } from "./McpServerElicitation
 export type { McpServerEventNotification } from "./McpServerEventNotification";
 export type { McpServerEventStreamNotification } from "./McpServerEventStreamNotification";
 export type { McpServerMigration } from "./McpServerMigration";
+export type { McpServerOauthCancelParams } from "./McpServerOauthCancelParams";
+export type { McpServerOauthCancelResponse } from "./McpServerOauthCancelResponse";
+export type { McpServerOauthCancelStatus } from "./McpServerOauthCancelStatus";
 export type { McpServerOauthClientRegistration } from "./McpServerOauthClientRegistration";
 export type { McpServerOauthLoginCompletedNotification } from "./McpServerOauthLoginCompletedNotification";
 export type { McpServerOauthLoginParams } from "./McpServerOauthLoginParams";

@@ -4125,6 +4125,30 @@
             },
             "method": {
               "enum": [
+                "mcpServer/oauth/cancel"
+              ],
+              "title": "McpServer/oauth/cancelRequestMethod",
+              "type": "string"
+            },
+            "params": {
+              "$ref": "#/definitions/McpServerOauthCancelParams"
+            }
+          },
+          "required": [
+            "id",
+            "method",
+            "params"
+          ],
+          "title": "McpServer/oauth/cancelRequest",
+          "type": "object"
+        },
+        {
+          "properties": {
+            "id": {
+              "$ref": "#/definitions/RequestId"
+            },
+            "method": {
+              "enum": [
                 "config/mcpServer/reload"
               ],
               "title": "Config/mcpServer/reloadRequestMethod",
@@ -11921,6 +11945,40 @@
         "name"
       ],
       "type": "object"
+    },
+    "McpServerOauthCancelParams": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "loginId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "loginId"
+      ],
+      "title": "McpServerOauthCancelParams",
+      "type": "object"
+    },
+    "McpServerOauthCancelResponse": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "status": {
+          "$ref": "#/definitions/McpServerOauthCancelStatus"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "title": "McpServerOauthCancelResponse",
+      "type": "object"
+    },
+    "McpServerOauthCancelStatus": {
+      "enum": [
+        "cancelled",
+        "completed",
+        "notFound"
+      ],
+      "type": "string"
     },
     "McpServerOauthClientRegistration": {
       "enum": [

@@ -2721,6 +2721,19 @@ class McpServerMigration(BaseModel):
     name: str
 
 
+class McpServerOauthCancelParams(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    login_id: Annotated[str, Field(alias="loginId")]
+
+
+class McpServerOauthCancelStatus(Enum):
+    cancelled = "cancelled"
+    completed = "completed"
+    not_found = "notFound"
+
+
 class McpServerOauthClientRegistration(Enum):
     auto = "auto"
     cimd = "cimd"
@@ -5709,6 +5722,15 @@ class ThreadId(RootModel[str]):
     root: str
 
 
+class ThreadImportTurn(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        populate_by_name=True,
+    )
+    prompt: str
+    response: str
+
+
 class ThreadInjectItemsParams(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
@@ -8347,6 +8369,17 @@ class McpServerOauthLoginRequest(BaseModel):
     params: McpServerOauthLoginParams
 
 
+class McpServerOauthCancelRequest(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    id: RequestId
+    method: Annotated[
+        Literal["mcpServer/oauth/cancel"], Field(title="McpServer/oauth/cancelRequestMethod")
+    ]
+    params: McpServerOauthCancelParams
+
+
 class ConfigMcpServerReloadRequest(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
@@ -9606,6 +9639,13 @@ class McpResourceReadResponse(BaseModel):
             description="Originating call when the server applied app-specific resource scoping.",
         ),
     ] = None
+
+
+class McpServerOauthCancelResponse(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    status: McpServerOauthCancelStatus
 
 
 class McpServerStatus(BaseModel):
@@ -14107,6 +14147,7 @@ class ClientRequest(
         | PermissionProfileListRequest
         | ExperimentalFeatureEnablementSetRequest
         | McpServerOauthLoginRequest
+        | McpServerOauthCancelRequest
         | ConfigMcpServerReloadRequest
         | McpServerStatusListRequest
         | McpServerResourceReadRequest
@@ -14220,6 +14261,7 @@ class ClientRequest(
         | PermissionProfileListRequest
         | ExperimentalFeatureEnablementSetRequest
         | McpServerOauthLoginRequest
+        | McpServerOauthCancelRequest
         | ConfigMcpServerReloadRequest
         | McpServerStatusListRequest
         | McpServerResourceReadRequest

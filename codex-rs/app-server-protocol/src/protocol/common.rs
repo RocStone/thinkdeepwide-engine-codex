@@ -1357,6 +1357,12 @@ client_request_definitions! {
         response: v2::McpServerOauthLoginResponse,
     },
 
+    McpServerOauthCancel => "mcpServer/oauth/cancel" {
+        params: v2::McpServerOauthCancelParams,
+        serialization: global("mcp-oauth-cancel"),
+        response: v2::McpServerOauthCancelResponse,
+    },
+
     McpServerRefresh => "config/mcpServer/reload" {
         params: #[ts(type = "undefined")] #[serde(skip_serializing_if = "Option::is_none")] Option<()>,
         serialization: global("mcp-registry"),
