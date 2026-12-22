@@ -988,15 +988,10 @@ impl Session {
             | InitialHistory::Resumed(_)
             | InitialHistory::Forked(_) => None,
         };
-        let resumed_session_id = match &initial_history {
-            InitialHistory::Resumed(resumed) => {
-                resumed.history.iter().find_map(|item| match item {
-                    RolloutItem::SessionMeta(meta_line) => Some(meta_line.meta.session_id),
-                    _ => None,
-                })
-            }
-            InitialHistory::New | InitialHistory::Cleared | InitialHistory::Forked(_) => None,
-        };
+        // Preserve the source session identity only for product-managed forks.
+        let inherit_fork_session_id =
+            std::env::var_os("CODEX_CHAT_TREE_INHERIT_FORK_SESSION_ID").is_some();
+        let resumed_session_id = persisted_session_id(&initial_history, inherit_fork_session_id);
         // Legacy subagent rollouts synthesized session_id from their own thread ID.
         let resumed_session_id = resumed_session_id.filter(|session_id| {
             !session_configuration.session_source.is_non_root_agent()
@@ -1512,7 +1507,7 @@ impl Session {
                     watch::channel(state).0
                 });
                 ShellSnapshot::new(
-                    config.codex_home.clone(),
+                    config.session_state_home.clone(),
                     thread_id,
                     session_telemetry.clone(),
                     state_db_ctx.clone(),
@@ -2198,4 +2193,19 @@ impl Session {
             }
         }
     }
+}
+
+pub(crate) fn persisted_session_id(
+    initial_history: &InitialHistory,
+    inherit_fork_session_id: bool,
+) -> Option<SessionId> {
+    let rollout_items = match initial_history {
+        InitialHistory::Resumed(resumed) => Some(resumed.history.as_ref().as_slice()),
+        InitialHistory::Forked(items) if inherit_fork_session_id => Some(items.as_slice()),
+        InitialHistory::New | InitialHistory::Cleared | InitialHistory::Forked(_) => None,
+    }?;
+    rollout_items.iter().find_map(|item| match item {
+        RolloutItem::SessionMeta(meta_line) => Some(meta_line.meta.session_id),
+        _ => None,
+    })
 }

@@ -527,6 +527,31 @@ pub fn process_responses_event(
                         if let Some(metadata) = metadata {
                             resp.usage_metadata.get_or_insert_default().metadata = Some(metadata);
                         }
+                        if let Some(usage) = resp.usage.as_ref()
+                            && tracing::enabled!(
+                                target: "codex_chat_tree_cache_gate",
+                                tracing::Level::INFO
+                            )
+                        {
+                            let cached_tokens = usage
+                                .input_tokens_details
+                                .as_ref()
+                                .map_or(0, |details| details.cached_tokens);
+                            let cache_write_tokens = usage
+                                .input_tokens_details
+                                .as_ref()
+                                .map_or(0, |details| details.cache_write_tokens);
+                            tracing::info!(
+                                target: "codex_chat_tree_cache_gate",
+                                gate_event = "response_usage",
+                                response_id = resp.id.as_str(),
+                                input_tokens = usage.input_tokens,
+                                cached_tokens,
+                                cache_write_tokens,
+                                output_tokens = usage.output_tokens,
+                                total_tokens = usage.total_tokens,
+                            );
+                        }
                         return Ok(Some(ResponseEvent::Completed {
                             response_id: resp.id,
                             token_usage: resp.usage.map(Into::into),

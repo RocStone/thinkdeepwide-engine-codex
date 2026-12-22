@@ -70,7 +70,7 @@ pub fn start_memories_startup_task(
                 return;
             }
             let root = config
-                .codex_home
+                .session_state_home
                 .join(config.memories.version.directory_name());
             if let Err(err) = ensure_layout(&root).await {
                 warn!("failed preparing memories root: {err}");

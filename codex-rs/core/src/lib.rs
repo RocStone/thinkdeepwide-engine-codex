@@ -7,6 +7,7 @@
 
 mod apply_patch;
 mod apps;
+mod cache_gate_telemetry;
 mod client;
 mod client_common;
 mod model_request;

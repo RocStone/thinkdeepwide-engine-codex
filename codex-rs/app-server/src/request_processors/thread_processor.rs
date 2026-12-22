@@ -2067,7 +2067,7 @@ impl ThreadRequestProcessor {
             internal_error(format!("failed to clear memory rows in memories db: {err}"))
         })?;
 
-        clear_memory_roots_contents(&self.config.codex_home)
+        clear_memory_roots_contents(&self.config.session_state_home)
             .await
             .map_err(|err| {
                 internal_error(format!(

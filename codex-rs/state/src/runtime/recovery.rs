@@ -9,11 +9,27 @@
 
 use sqlx::error::DatabaseError;
 use std::cell::RefCell;
+use std::fs::File;
+use std::fs::OpenOptions;
 use std::future::Future;
 use std::path::Path;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 const BACKUP_DIR_NAME: &str = "db-backups";
+const SQLITE_HOME_USAGE_LOCK_FILENAME: &str = ".codex-sqlite-usage.lock";
+
+/// A process-lifetime shared lock proving this runtime may have open SQLite
+/// connections under one SQLite home.
+///
+/// Automatic recovery takes the same file's exclusive lock before renaming a
+/// database or its WAL sidecars. The lock only coordinates Codex builds that
+/// participate in this protocol; callers must still isolate unrelated or
+/// official Codex processes into a different SQLite home.
+#[derive(Clone, Debug)]
+pub(crate) struct SqliteHomeUsageGuard {
+    _file: Arc<File>,
+}
 
 tokio::task_local! {
     static RECOVERY_BACKUPS: RefCell<Vec<RuntimeDbBackup>>;
@@ -103,7 +119,10 @@ pub async fn backup_runtime_db_for_fresh_start(
         ))
     })?;
     let backups = match tokio::fs::metadata(sqlite_home).await {
-        Ok(metadata) if metadata.is_dir() => backup_runtime_db_files(db_path).await,
+        Ok(metadata) if metadata.is_dir() => {
+            let _recovery_guard = acquire_sqlite_home_recovery_guard(sqlite_home)?;
+            backup_runtime_db_files(db_path).await
+        }
         Ok(_) => backup_blocking_sqlite_home(sqlite_home).await,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
             tokio::fs::create_dir_all(sqlite_home).await?;
@@ -116,6 +135,49 @@ pub async fn backup_runtime_db_for_fresh_start(
     }?;
     let _ = RECOVERY_BACKUPS.try_with(|report| report.borrow_mut().extend(backups.iter().cloned()));
     Ok(backups)
+}
+
+pub(crate) fn acquire_sqlite_home_usage_guard(
+    sqlite_home: &Path,
+) -> std::io::Result<SqliteHomeUsageGuard> {
+    let file = open_sqlite_home_usage_lock(sqlite_home)?;
+    file.try_lock_shared().map_err(|err| match err {
+        std::fs::TryLockError::WouldBlock => std::io::Error::new(
+            std::io::ErrorKind::WouldBlock,
+            format!(
+                "Codex SQLite recovery is active for {}; refusing to open runtime databases",
+                sqlite_home.display()
+            ),
+        ),
+        std::fs::TryLockError::Error(err) => err,
+    })?;
+    Ok(SqliteHomeUsageGuard {
+        _file: Arc::new(file),
+    })
+}
+
+fn acquire_sqlite_home_recovery_guard(sqlite_home: &Path) -> std::io::Result<File> {
+    let file = open_sqlite_home_usage_lock(sqlite_home)?;
+    file.try_lock().map_err(|err| match err {
+        std::fs::TryLockError::WouldBlock => std::io::Error::new(
+            std::io::ErrorKind::WouldBlock,
+            format!(
+                "another Codex runtime is using SQLite home {}; refusing to move database files",
+                sqlite_home.display()
+            ),
+        ),
+        std::fs::TryLockError::Error(err) => err,
+    })?;
+    Ok(file)
+}
+
+fn open_sqlite_home_usage_lock(sqlite_home: &Path) -> std::io::Result<File> {
+    OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(sqlite_home.join(SQLITE_HOME_USAGE_LOCK_FILENAME))
 }
 
 pub fn runtime_db_path_for_corruption_error(err: &anyhow::Error) -> Option<PathBuf> {

@@ -69,6 +69,7 @@ pub(crate) async fn record_turn_ttft_metric(turn_context: &TurnContext, event: &
     else {
         return;
     };
+    crate::cache_gate_telemetry::record_turn_ttft(&turn_context.sub_id, duration);
     turn_context.session_telemetry.record_turn_ttft(duration);
 }
 

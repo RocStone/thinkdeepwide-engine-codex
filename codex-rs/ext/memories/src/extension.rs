@@ -38,7 +38,7 @@ impl MemoriesExtension {
 pub(crate) struct MemoriesExtensionConfig {
     pub(crate) enabled: bool,
     pub(crate) dedicated_tools: bool,
-    pub(crate) codex_home: AbsolutePathBuf,
+    pub(crate) session_state_home: AbsolutePathBuf,
     pub(crate) version: MemoryVersion,
 }
 
@@ -47,7 +47,7 @@ impl MemoriesExtensionConfig {
         Self {
             enabled: config.features.enabled(Feature::MemoryTool) && config.memories.use_memories,
             dedicated_tools: config.memories.dedicated_tools,
-            codex_home: config.codex_home.clone(),
+            session_state_home: config.session_state_home.clone(),
             version: config.memories.version,
         }
     }
@@ -68,7 +68,8 @@ impl ContextContributor for MemoriesExtension {
             }
 
             let Some(instructions) =
-                build_memory_tool_developer_instructions(&config.codex_home, config.version).await
+                build_memory_tool_developer_instructions(&config.session_state_home, config.version)
+                    .await
             else {
                 return Vec::new();
             };
@@ -152,7 +153,7 @@ impl ToolContributor for MemoriesExtension {
         tools::memory_tools(
             LocalMemoriesBackend::from_memory_root(
                 config
-                    .codex_home
+                    .session_state_home
                     .join(config.version.directory_name())
                     .to_path_buf(),
             ),

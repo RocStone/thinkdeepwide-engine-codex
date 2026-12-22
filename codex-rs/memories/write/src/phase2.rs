@@ -59,7 +59,7 @@ pub async fn run(
         return;
     };
     let root = config
-        .codex_home
+        .session_state_home
         .join(config.memories.version.directory_name());
     let max_raw_memories = config.memories.max_raw_memories_for_consolidation;
     let max_unused_days = config.memories.max_unused_days;
@@ -313,7 +313,7 @@ mod agent {
         provider: &dyn ModelProvider,
     ) -> Option<Config> {
         let root = config
-            .codex_home
+            .session_state_home
             .join(config.memories.version.directory_name());
         let mut agent_config = config.clone();
 

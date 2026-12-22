@@ -290,6 +290,23 @@ const LOCAL_DEV_BUILD_VERSION: &str = "0.0.0";
 
 pub const CONFIG_TOML_FILE: &str = "config.toml";
 const CONFIG_PROFILE_V2_SUFFIX: &str = ".config.toml";
+pub const SESSION_STATE_HOME_ENV: &str = "CODEX_SESSION_STATE_HOME";
+
+fn resolve_session_state_home(raw: Option<&str>, resolved_cwd: &Path) -> Option<AbsolutePathBuf> {
+    let trimmed = raw?.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    Some(AbsolutePathBuf::resolve_path_against_base(
+        trimmed,
+        resolved_cwd,
+    ))
+}
+
+fn resolve_session_state_home_env(resolved_cwd: &Path) -> Option<AbsolutePathBuf> {
+    let raw = std::env::var(SESSION_STATE_HOME_ENV).ok();
+    resolve_session_state_home(raw.as_deref(), resolved_cwd)
+}
 
 fn resolve_sqlite_home_env(resolved_cwd: &Path) -> Option<AbsolutePathBuf> {
     let raw = std::env::var(codex_state::SQLITE_HOME_ENV).ok()?;
@@ -1029,6 +1046,11 @@ pub struct Config {
     /// Directory containing all Codex state (defaults to `~/.codex` but can be
     /// overridden by the `CODEX_HOME` environment variable).
     pub codex_home: AbsolutePathBuf,
+
+    /// Directory containing provider Session state. Defaults to `codex_home`.
+    /// The modified App Server may override it with `CODEX_SESSION_STATE_HOME`
+    /// while continuing to use the standard Codex home for auth and config.
+    pub session_state_home: AbsolutePathBuf,
 
     /// Resolved configuration shared by all Codex SQLite databases.
     pub sqlite: codex_state::SqliteConfig,
@@ -3722,6 +3744,8 @@ impl Config {
                 }
             }
         }))?;
+        let session_state_home = resolve_session_state_home_env(&resolved_cwd)
+            .unwrap_or_else(|| codex_home.clone());
         let requested_additional_writable_roots: Vec<AbsolutePathBuf> = additional_writable_roots
             .into_iter()
             .map(|path| AbsolutePathBuf::resolve_path_against_base(path, resolved_cwd.as_path()))
@@ -3807,7 +3831,7 @@ impl Config {
             memories.version = Some(MemoryVersion::V2);
         }
         let memories_config: MemoriesConfig = memories.into();
-        let memories_root = codex_home.join(memories_config.version.directory_name());
+        let memories_root = session_state_home.join(memories_config.version.directory_name());
 
         let profiles_are_active = effective_permission_selection.profiles_are_active(
             default_permissions_override.as_deref(),
@@ -4772,6 +4796,7 @@ impl Config {
             memories: memories_config,
             agent_interrupt_message_enabled,
             codex_home,
+            session_state_home,
             sqlite,
             log_dir,
             config_layer_stack,

@@ -2105,6 +2105,7 @@ impl ResponsesHttpExecutor<'_> {
             let history_ids = inference_trace.stripped_output_ids(&request.input);
             self.client
                 .prepare_response_items_for_request(&mut request.input);
+            crate::cache_gate_telemetry::record_serialized_request("responses_http", &request);
             let request_session_telemetry =
                 session_telemetry_for_request(session_telemetry, &request);
             options.extra_headers.extend(responses_headers);
@@ -2485,6 +2486,10 @@ impl ModelClientSession {
             // supply the full provider-formatted input so replay can recover A.
             let warmup_request =
                 previous_response_id_from_untraced_warmup.then(|| Arc::clone(&request));
+            crate::cache_gate_telemetry::record_serialized_request(
+                "responses_websocket",
+                &ws_request,
+            );
 
             let websocket_connection =
                 self.websocket_session.connection.as_ref().ok_or_else(|| {

@@ -47,6 +47,47 @@ async fn backup_moves_only_requested_runtime_db_files_to_backup_folder() -> std:
 }
 
 #[tokio::test]
+async fn active_runtime_usage_lock_blocks_backup_without_moving_files() -> std::io::Result<()> {
+    let sqlite_home = unique_temp_dir();
+    tokio::fs::create_dir_all(sqlite_home.as_path()).await?;
+    let sqlite = crate::SqliteConfig::new_for_testing(sqlite_home.as_path().abs());
+    let failed_db_path = sqlite.logs_db_path();
+    let failed_paths = sqlite_paths(failed_db_path.as_path());
+    for path in &failed_paths {
+        tokio::fs::write(path, path.display().to_string()).await?;
+    }
+    let usage_guard = acquire_sqlite_home_usage_guard(sqlite_home.as_path())?;
+
+    let err = backup_runtime_db_for_fresh_start(failed_db_path.as_path())
+        .await
+        .expect_err("active runtime must block automatic recovery");
+
+    assert_eq!(err.kind(), std::io::ErrorKind::WouldBlock);
+    assert!(err.to_string().contains("another Codex runtime"));
+    for path in &failed_paths {
+        assert!(tokio::fs::try_exists(path).await?);
+    }
+    assert!(!tokio::fs::try_exists(sqlite_home.join(BACKUP_DIR_NAME)).await?);
+
+    drop(usage_guard);
+    let backups = backup_runtime_db_for_fresh_start(failed_db_path.as_path()).await?;
+    assert_eq!(backups.len(), failed_paths.len());
+    Ok(())
+}
+
+#[tokio::test]
+async fn multiple_runtime_usage_locks_can_coexist() -> std::io::Result<()> {
+    let sqlite_home = unique_temp_dir();
+    tokio::fs::create_dir_all(sqlite_home.as_path()).await?;
+
+    let first = acquire_sqlite_home_usage_guard(sqlite_home.as_path())?;
+    let second = acquire_sqlite_home_usage_guard(sqlite_home.as_path())?;
+
+    drop((first, second));
+    Ok(())
+}
+
+#[tokio::test]
 async fn backup_replaces_blocking_sqlite_home_file() -> std::io::Result<()> {
     let temp_dir = unique_temp_dir();
     tokio::fs::create_dir_all(temp_dir.as_path()).await?;

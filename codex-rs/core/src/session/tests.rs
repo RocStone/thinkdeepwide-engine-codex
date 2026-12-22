@@ -3106,6 +3106,18 @@ fn session_meta_item(
     }))
 }
 
+#[test]
+fn fork_session_id_inheritance_is_explicit_and_preserves_the_root_identity() {
+    let root_thread_id = ThreadId::new();
+    let forked_history = InitialHistory::Forked(vec![session_meta_item(root_thread_id, None)]);
+
+    assert_eq!(session::persisted_session_id(&forked_history, false), None);
+    assert_eq!(
+        session::persisted_session_id(&forked_history, true),
+        Some(SessionId::from(root_thread_id)),
+    );
+}
+
 #[tokio::test]
 async fn resumed_history_injects_initial_context_on_first_context_update_only() {
     let (session, turn_context) = make_session_and_context().await;

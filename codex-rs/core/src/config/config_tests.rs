@@ -109,6 +109,27 @@ use serde::Deserialize;
 use tempfile::tempdir;
 
 use super::*;
+
+#[test]
+fn session_state_home_defaults_when_override_is_absent_or_blank() -> std::io::Result<()> {
+    let cwd = TempDir::new()?;
+
+    assert_eq!(resolve_session_state_home(None, cwd.path()), None);
+    assert_eq!(resolve_session_state_home(Some("   "), cwd.path()), None);
+    Ok(())
+}
+
+#[test]
+fn session_state_home_override_resolves_against_cwd() -> std::io::Result<()> {
+    let cwd = TempDir::new()?;
+    let expected = AbsolutePathBuf::try_from(cwd.path().join("isolated-session-state"))?;
+
+    assert_eq!(
+        resolve_session_state_home(Some("isolated-session-state"), cwd.path()),
+        Some(expected)
+    );
+    Ok(())
+}
 use core_test_support::PathBufExt;
 use core_test_support::PathExt;
 use core_test_support::TempDirExt;

@@ -1134,7 +1134,7 @@ impl Session {
             error!("Failed to create session: {e:#}");
             match e.downcast::<CodexErr>() {
                 Ok(error) => error,
-                Err(error) => map_session_init_error(&error, &config.codex_home),
+                Err(error) => map_session_init_error(&error, &config.session_state_home),
             }
         })?;
         if let Some(message) = initial_service_tier_warning {
